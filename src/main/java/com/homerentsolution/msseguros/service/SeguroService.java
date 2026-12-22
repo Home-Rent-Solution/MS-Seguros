@@ -1,6 +1,5 @@
 package com.homerentsolution.msseguros.service;
 
-import com.homerentsolution.msseguros.client.PagoClient;
 import com.homerentsolution.msseguros.client.ReservaClient;
 import com.homerentsolution.msseguros.dto.SeguroRequestDTO;
 import com.homerentsolution.msseguros.dto.SeguroResponseDTO;
