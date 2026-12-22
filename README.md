@@ -14,7 +14,7 @@ Los planes están definidos en el servicio (`PlanSeguro`): el cliente solo elige
 ## Reglas de negocio
 
 - Solo el **inquilino dueño de la reserva** puede asegurarla. MS-Seguros le reenvía a MS-Reservas las cabeceras de la sesión (`X-Usuario-Rol` y `X-Usuario-Correo`), y MS-Reservas responde 403 si la reserva es de otro inquilino.
-- Solo se aseguran reservas **Pendientes** o **Confirmadas**.
+- Solo se aseguran reservas **Pendientes**: el seguro se paga con Webpay junto con la reserva, porque MS-Pagos suma su precio al cobro.
 - **Un seguro por reserva** (restricción única en `id_reserva`).
 - **Precio = noches × precio por noche del plan.** Las noches se calculan con las fechas de la reserva en MS-Reservas.
 
