@@ -122,13 +122,14 @@ class SeguroServiceTest {
     }
 
     @Test
-    void guardar_aceptaReservasConfirmadas() {
+    void guardar_rechazaReservasYaPagadas() {
+        // El seguro se paga junto con la reserva: una reserva confirmada ya está pagada
         when(reservaClient.buscarReserva(2L, ROL, CORREO)).thenReturn(reserva(2L, "CONFIRMADA"));
-        when(repository.save(any(Seguro.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        SeguroResponseDTO resultado = service.guardar(solicitud("basico", 2L), ROL, CORREO);
-
-        assertEquals(15000.0, resultado.getPrecio()); // 5 noches × $3.000
+        assertEquals("Solo se pueden asegurar reservas pendientes de pago",
+                assertThrows(RuntimeException.class,
+                        () -> service.guardar(solicitud("basico", 2L), ROL, CORREO)).getMessage());
+        verify(repository, never()).save(any());
     }
 
     @Test
@@ -143,7 +144,7 @@ class SeguroServiceTest {
     void guardar_rechazaReservasCanceladasOFinalizadas() {
         when(reservaClient.buscarReserva(3L, ROL, CORREO)).thenReturn(reserva(3L, "CANCELADA"));
 
-        assertEquals("Solo se pueden asegurar reservas pendientes o confirmadas",
+        assertEquals("Solo se pueden asegurar reservas pendientes de pago",
                 assertThrows(RuntimeException.class,
                         () -> service.guardar(solicitud("basico", 3L), ROL, CORREO)).getMessage());
         verify(repository, never()).save(any());
