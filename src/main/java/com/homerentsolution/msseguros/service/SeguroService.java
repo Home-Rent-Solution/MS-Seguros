@@ -29,8 +29,9 @@ public class SeguroService {
     private static final Logger log =
             LoggerFactory.getLogger(SeguroService.class);
 
-    // Solo se aseguran reservas vigentes
-    private static final Set<String> ESTADOS_ASEGURABLES = Set.of("PENDIENTE", "CONFIRMADA");
+    // Solo se aseguran reservas pendientes: el seguro se paga con Webpay junto con la reserva
+    // (MS-Pagos suma su precio al monto), así que una reserva ya pagada no puede agregarlo.
+    private static final Set<String> ESTADOS_ASEGURABLES = Set.of("PENDIENTE");
 
     @Autowired
     private SeguroRepository repository;
@@ -61,7 +62,7 @@ public class SeguroService {
         ReservaDTO reserva = buscarReserva(dto.getIdReserva(), rol, correo);
 
         if (!ESTADOS_ASEGURABLES.contains(reserva.getEstadoReserva())) {
-            throw new RuntimeException("Solo se pueden asegurar reservas pendientes o confirmadas");
+            throw new RuntimeException("Solo se pueden asegurar reservas pendientes de pago");
         }
         if (repository.existsByIdReserva(dto.getIdReserva())) {
             throw new RuntimeException("Esta reserva ya tiene un seguro");
