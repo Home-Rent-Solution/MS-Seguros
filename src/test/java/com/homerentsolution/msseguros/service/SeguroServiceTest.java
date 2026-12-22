@@ -1,10 +1,15 @@
 package com.homerentsolution.msseguros.service;
 
 import com.homerentsolution.msseguros.client.ReservaClient;
+import com.homerentsolution.msseguros.dto.PlanSeguroDTO;
+import com.homerentsolution.msseguros.dto.ReservaDTO;
 import com.homerentsolution.msseguros.dto.SeguroRequestDTO;
 import com.homerentsolution.msseguros.dto.SeguroResponseDTO;
 import com.homerentsolution.msseguros.model.Seguro;
 import com.homerentsolution.msseguros.repository.SeguroRepository;
+
+import feign.FeignException;
+import feign.Request;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,14 +18,22 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class SeguroServiceTest {
+
+    private static final String ROL = "INQUILINO";
+    private static final String CORREO = "inquilino@duoc.cl";
 
     @Mock
     private SeguroRepository repository;
@@ -28,327 +41,256 @@ class SeguroServiceTest {
     @Mock
     private ReservaClient reservaClient;
 
-    @Mock
-    private PagoClient pagoClient;
-
     @InjectMocks
     private SeguroService service;
 
-    @Test
-    void listar_debeRetornarListaSeguros() {
-
-        // GIVEN
-        Seguro seguro = new Seguro();
-        seguro.setIdSeguro(1L);
-        seguro.setTipo("premium");
-        seguro.setCobertura(500000.0);
-        seguro.setIdReserva(1L);
-
-        when(repository.findAll())
-                .thenReturn(List.of(seguro));
-
-        // WHEN
-        List<SeguroResponseDTO> resultado =
-                service.listar();
-
-        // THEN
-        assertEquals(1, resultado.size());
-        assertEquals("premium",
-                resultado.get(0).getTipo());
-
-        verify(repository, times(1))
-                .findAll();
+    // Reserva de 5 noches (del 10 al 15) en el estado indicado
+    private ReservaDTO reserva(Long id, String estado) {
+        return new ReservaDTO(id, 1L, estado,
+                LocalDateTime.of(2027, 1, 10, 14, 0),
+                LocalDateTime.of(2027, 1, 15, 11, 0));
     }
 
-    @Test
-    void buscarPorId_cuandoExiste_debeRetornarSeguro() {
-
-        // GIVEN
-        Seguro seguro = new Seguro();
-        seguro.setIdSeguro(1L);
-        seguro.setTipo("premium");
-        seguro.setCobertura(500000.0);
-        seguro.setIdReserva(1L);
-
-        when(repository.findById(1L))
-                .thenReturn(Optional.of(seguro));
-
-        // WHEN
-        SeguroResponseDTO resultado =
-                service.buscarPorId(1L);
-
-        // THEN
-        assertNotNull(resultado);
-        assertEquals(1L,
-                resultado.getIdSeguro());
-
-        verify(repository, times(1))
-                .findById(1L);
-    }
-
-    @Test
-    void buscarPorId_cuandoNoExiste_debeLanzarExcepcion() {
-
-        // GIVEN
-        when(repository.findById(99L))
-                .thenReturn(Optional.empty());
-
-        // WHEN + THEN
-        RuntimeException exception =
-                assertThrows(
-                        RuntimeException.class,
-                        () -> service.buscarPorId(99L)
-                );
-
-        assertEquals(
-                "Seguro no encontrado",
-                exception.getMessage()
-        );
-    }
-
-    @Test
-    void guardar_cuandoDatosValidos_debeGuardarSeguro() {
-
-        // GIVEN
-        SeguroRequestDTO dto =
-                new SeguroRequestDTO();
-
-        dto.setTipo("premium");
-        dto.setCobertura(500000.0);
-        dto.setIdReserva(1L);
-
-        when(reservaClient.buscarReserva(1L))
-                .thenReturn(new Object());
-
-        when(pagoClient.buscarPago(1L))
-                .thenReturn(new Object());
-
-        Seguro guardado = new Seguro();
-
-        guardado.setIdSeguro(1L);
-        guardado.setTipo("premium");
-        guardado.setCobertura(500000.0);
-        guardado.setIdReserva(1L);
-
-        when(repository.save(any(Seguro.class)))
-                .thenReturn(guardado);
-
-        // WHEN
-        SeguroResponseDTO resultado =
-                service.guardar(dto);
-
-        // THEN
-        assertNotNull(resultado);
-        assertEquals(1L,
-                resultado.getIdSeguro());
-
-        verify(repository, times(1))
-                .save(any(Seguro.class));
-    }
-
-    private SeguroRequestDTO seguroValido() {
+    private SeguroRequestDTO solicitud(String tipo, Long idReserva) {
         SeguroRequestDTO dto = new SeguroRequestDTO();
-        dto.setTipo("premium");
-        dto.setCobertura(500000.0);
-        dto.setIdReserva(1L);
+        dto.setTipo(tipo);
+        dto.setIdReserva(idReserva);
         return dto;
     }
 
+    private Seguro seguro(Long id, String tipo, Long idReserva) {
+        Seguro seguro = new Seguro();
+        seguro.setIdSeguro(id);
+        seguro.setTipo(tipo);
+        seguro.setCobertura(500000.0);
+        seguro.setNoches(5);
+        seguro.setPrecio(15000.0);
+        seguro.setIdReserva(idReserva);
+        return seguro;
+    }
+
+    // Error HTTP que lanzaría Feign si MS-Reservas respondiera con ese código
+    private FeignException errorDeReservas(int status) {
+        Request peticion = Request.create(Request.HttpMethod.GET, "/api/v1/reservas/1",
+                new HashMap<>(), null, StandardCharsets.UTF_8, null);
+        return FeignException.errorStatus("buscarReserva",
+                feign.Response.builder().status(status).reason("error").request(peticion)
+                        .headers(new HashMap<>()).build());
+    }
+
     @Test
-    void guardar_rechazaCoberturaInvalida() {
-        SeguroRequestDTO dto = seguroValido();
-        dto.setCobertura(0.0);
-        assertEquals("La cobertura debe ser mayor a 0",
-                assertThrows(RuntimeException.class, () -> service.guardar(dto)).getMessage());
+    void planes_devuelveBasicoYPremiumConSusPrecios() {
+        List<PlanSeguroDTO> planes = service.planes();
+
+        assertEquals(2, planes.size());
+        assertEquals("basico", planes.get(0).tipo());
+        assertEquals(500000.0, planes.get(0).cobertura());
+        assertEquals(3000.0, planes.get(0).precioNoche());
+        assertEquals("premium", planes.get(1).tipo());
+        assertEquals(1500000.0, planes.get(1).cobertura());
+        assertEquals(7000.0, planes.get(1).precioNoche());
+    }
+
+    @Test
+    void listar_debeRetornarListaSeguros() {
+        when(repository.findAll()).thenReturn(List.of(seguro(1L, "premium", 1L)));
+
+        List<SeguroResponseDTO> resultado = service.listar();
+
+        assertEquals(1, resultado.size());
+        assertEquals("premium", resultado.get(0).getTipo());
+    }
+
+    @Test
+    void guardar_calculaCoberturaYPrecioSegunElPlanYLasNoches() {
+        when(reservaClient.buscarReserva(1L, ROL, CORREO)).thenReturn(reserva(1L, "PENDIENTE"));
+        when(repository.existsByIdReserva(1L)).thenReturn(false);
+        when(repository.save(any(Seguro.class))).thenAnswer(invocacion -> {
+            Seguro guardado = invocacion.getArgument(0);
+            guardado.setIdSeguro(10L);
+            return guardado;
+        });
+
+        SeguroResponseDTO resultado = service.guardar(solicitud("Premium", 1L), ROL, CORREO);
+
+        assertEquals(10L, resultado.getIdSeguro());
+        assertEquals("premium", resultado.getTipo());
+        assertEquals(1500000.0, resultado.getCobertura());
+        assertEquals(5, resultado.getNoches());
+        assertEquals(35000.0, resultado.getPrecio()); // 5 noches × $7.000
+        assertEquals(1L, resultado.getIdReserva());
+    }
+
+    @Test
+    void guardar_aceptaReservasConfirmadas() {
+        when(reservaClient.buscarReserva(2L, ROL, CORREO)).thenReturn(reserva(2L, "CONFIRMADA"));
+        when(repository.save(any(Seguro.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
+
+        SeguroResponseDTO resultado = service.guardar(solicitud("basico", 2L), ROL, CORREO);
+
+        assertEquals(15000.0, resultado.getPrecio()); // 5 noches × $3.000
     }
 
     @Test
     void guardar_rechazaTipoInvalido() {
-        SeguroRequestDTO dto = seguroValido();
-        dto.setTipo("otro");
         assertEquals("Tipo de seguro inválido",
-                assertThrows(RuntimeException.class, () -> service.guardar(dto)).getMessage());
+                assertThrows(RuntimeException.class,
+                        () -> service.guardar(solicitud("otro", 1L), ROL, CORREO)).getMessage());
+        verifyNoInteractions(reservaClient);
+    }
+
+    @Test
+    void guardar_rechazaReservasCanceladasOFinalizadas() {
+        when(reservaClient.buscarReserva(3L, ROL, CORREO)).thenReturn(reserva(3L, "CANCELADA"));
+
+        assertEquals("Solo se pueden asegurar reservas pendientes o confirmadas",
+                assertThrows(RuntimeException.class,
+                        () -> service.guardar(solicitud("basico", 3L), ROL, CORREO)).getMessage());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void guardar_rechazaUnSegundoSeguroParaLaMismaReserva() {
+        when(reservaClient.buscarReserva(1L, ROL, CORREO)).thenReturn(reserva(1L, "PENDIENTE"));
+        when(repository.existsByIdReserva(1L)).thenReturn(true);
+
+        assertEquals("Esta reserva ya tiene un seguro",
+                assertThrows(RuntimeException.class,
+                        () -> service.guardar(solicitud("basico", 1L), ROL, CORREO)).getMessage());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void guardar_rechazaReservasDeOtroInquilino() {
+        when(reservaClient.buscarReserva(1L, ROL, CORREO)).thenThrow(errorDeReservas(403));
+
+        assertEquals("Solo puedes asegurar tus propias reservas",
+                assertThrows(RuntimeException.class,
+                        () -> service.guardar(solicitud("basico", 1L), ROL, CORREO)).getMessage());
     }
 
     @Test
     void guardar_rechazaReservaInexistente() {
-        SeguroRequestDTO dto = seguroValido();
-        when(reservaClient.buscarReserva(1L)).thenReturn(null);
+        when(reservaClient.buscarReserva(99L, ROL, CORREO)).thenThrow(errorDeReservas(404));
+
         assertEquals("La reserva no existe",
-                assertThrows(RuntimeException.class, () -> service.guardar(dto)).getMessage());
+                assertThrows(RuntimeException.class,
+                        () -> service.guardar(solicitud("basico", 99L), ROL, CORREO)).getMessage());
     }
 
     @Test
-    void guardar_rechazaPagoInexistente() {
-        SeguroRequestDTO dto = seguroValido();
-        when(reservaClient.buscarReserva(1L)).thenReturn(new Object());
-        when(pagoClient.buscarPago(1L)).thenThrow(new RuntimeException("sin pago"));
-        assertEquals("No existe un pago válido asociado",
-                assertThrows(RuntimeException.class, () -> service.guardar(dto)).getMessage());
+    void misSeguros_devuelveLosSegurosDeLasReservasDelInquilino() {
+        when(reservaClient.listarReservas(ROL, CORREO))
+                .thenReturn(List.of(reserva(1L, "PENDIENTE"), reserva(2L, "CONFIRMADA")));
+        when(repository.findByIdReservaIn(List.of(1L, 2L))).thenReturn(List.of(seguro(5L, "premium", 2L)));
+
+        List<SeguroResponseDTO> resultado = service.misSeguros(ROL, CORREO);
+
+        assertEquals(1, resultado.size());
+        assertEquals(2L, resultado.get(0).getIdReserva());
     }
 
     @Test
-    void actualizar_cuandoExiste_debeActualizarSeguro() {
+    void misSeguros_sinReservasDevuelveListaVacia() {
+        when(reservaClient.listarReservas(ROL, CORREO)).thenReturn(List.of());
 
-        // GIVEN
-        Seguro existente = new Seguro();
+        assertTrue(service.misSeguros(ROL, CORREO).isEmpty());
+        verify(repository, never()).findByIdReservaIn(anyList());
+    }
 
-        existente.setIdSeguro(1L);
-        existente.setTipo("basico");
-        existente.setCobertura(100000.0);
-        existente.setIdReserva(1L);
+    @Test
+    void buscarPorId_cuandoExiste_debeRetornarSeguro() {
+        when(repository.findById(1L)).thenReturn(Optional.of(seguro(1L, "premium", 1L)));
 
-        SeguroRequestDTO dto =
-                new SeguroRequestDTO();
+        assertEquals("premium", service.buscarPorId(1L).getTipo());
+    }
 
-        dto.setTipo("premium");
-        dto.setCobertura(500000.0);
-        dto.setIdReserva(1L);
+    @Test
+    void buscarPorId_cuandoNoExiste_debeLanzarExcepcion() {
+        when(repository.findById(1L)).thenReturn(Optional.empty());
 
-        Seguro actualizado =
-                new Seguro();
+        assertEquals("Seguro no encontrado",
+                assertThrows(RuntimeException.class, () -> service.buscarPorId(1L)).getMessage());
+    }
 
-        actualizado.setIdSeguro(1L);
-        actualizado.setTipo("premium");
-        actualizado.setCobertura(500000.0);
-        actualizado.setIdReserva(1L);
+    @Test
+    void actualizar_cambiaElPlanYRecalculaElPrecio() {
+        Seguro existente = seguro(1L, "basico", 1L); // 5 noches
+        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.save(any(Seguro.class))).thenAnswer(invocacion -> invocacion.getArgument(0));
 
-        when(repository.findById(1L))
-                .thenReturn(Optional.of(existente));
+        SeguroResponseDTO resultado = service.actualizar(1L, solicitud("premium", 1L));
 
-        when(repository.save(any(Seguro.class)))
-                .thenReturn(actualizado);
-
-        // WHEN
-        SeguroResponseDTO resultado =
-                service.actualizar(1L, dto);
-
-        // THEN
-        assertEquals("premium",
-                resultado.getTipo());
-
-        verify(repository, times(1))
-                .save(any(Seguro.class));
+        assertEquals("premium", resultado.getTipo());
+        assertEquals(1500000.0, resultado.getCobertura());
+        assertEquals(35000.0, resultado.getPrecio());
     }
 
     @Test
     void actualizar_rechazaSeguroInexistente() {
-        when(repository.findById(99L)).thenReturn(Optional.empty());
-        assertEquals("Seguro no encontrado",
-                assertThrows(RuntimeException.class, () -> service.actualizar(99L, seguroValido())).getMessage());
-    }
+        when(repository.findById(1L)).thenReturn(Optional.empty());
 
-    @Test
-    void actualizar_rechazaCoberturaInvalida() {
-        Seguro existente = new Seguro();
-        SeguroRequestDTO dto = seguroValido();
-        dto.setCobertura(0.0);
-        when(repository.findById(1L)).thenReturn(Optional.of(existente));
-        assertEquals("La cobertura debe ser mayor a 0",
-                assertThrows(RuntimeException.class, () -> service.actualizar(1L, dto)).getMessage());
+        assertThrows(RuntimeException.class, () -> service.actualizar(1L, solicitud("premium", 1L)));
     }
 
     @Test
     void actualizar_rechazaTipoInvalido() {
-        Seguro existente = new Seguro();
-        SeguroRequestDTO dto = seguroValido();
-        dto.setTipo("otro");
-        when(repository.findById(1L)).thenReturn(Optional.of(existente));
+        when(repository.findById(1L)).thenReturn(Optional.of(seguro(1L, "basico", 1L)));
+
         assertEquals("Tipo de seguro inválido",
-                assertThrows(RuntimeException.class, () -> service.actualizar(1L, dto)).getMessage());
+                assertThrows(RuntimeException.class,
+                        () -> service.actualizar(1L, solicitud("otro", 1L))).getMessage());
     }
 
     @Test
     void eliminar_cuandoExiste_debeEliminarSeguro() {
+        Seguro seguro = seguro(1L, "premium", 1L);
+        when(repository.findById(1L)).thenReturn(Optional.of(seguro));
 
-        // GIVEN
-        Seguro seguro = new Seguro();
-
-        seguro.setIdSeguro(1L);
-        seguro.setTipo("premium");
-        seguro.setCobertura(500000.0);
-        seguro.setIdReserva(1L);
-
-        when(repository.findById(1L))
-                .thenReturn(Optional.of(seguro));
-
-        // WHEN
         service.eliminar(1L);
 
-        // THEN
-        verify(repository, times(1))
-                .delete(seguro);
+        verify(repository).delete(seguro);
     }
 
     @Test
     void eliminar_cuandoNoExiste_debeLanzarExcepcion() {
-        when(repository.findById(99L)).thenReturn(Optional.empty());
-        assertEquals("Seguro no encontrado",
-                assertThrows(RuntimeException.class, () -> service.eliminar(99L)).getMessage());
+        when(repository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThrows(RuntimeException.class, () -> service.eliminar(1L));
     }
 
     @Test
     void buscarPorTipo_debeRetornarLista() {
+        when(repository.findByTipo("premium")).thenReturn(List.of(seguro(1L, "premium", 1L)));
 
-        // GIVEN
-        Seguro seguro = new Seguro();
-
-        seguro.setIdSeguro(1L);
-        seguro.setTipo("premium");
-        seguro.setCobertura(500000.0);
-        seguro.setIdReserva(1L);
-
-        when(repository.findByTipo("premium"))
-                .thenReturn(List.of(seguro));
-
-        // WHEN
-        List<SeguroResponseDTO> resultado =
-                service.buscarPorTipo("premium");
-
-        // THEN
-        assertEquals(1, resultado.size());
-    }
-
-    @Test
-    void buscarPorReserva_debeRetornarLista() {
-
-        // GIVEN
-        Seguro seguro = new Seguro();
-
-        seguro.setIdSeguro(1L);
-        seguro.setTipo("premium");
-        seguro.setCobertura(500000.0);
-        seguro.setIdReserva(1L);
-
-        when(repository.findByIdReserva(1L))
-                .thenReturn(List.of(seguro));
-
-        // WHEN
-        List<SeguroResponseDTO> resultado =
-                service.buscarPorReserva(1L);
-
-        // THEN
-        assertEquals(1, resultado.size());
+        assertEquals(1, service.buscarPorTipo("premium").size());
     }
 
     @Test
     void buscarPorTipo_vacio_debeLanzarExcepcion() {
         when(repository.findByTipo("premium")).thenReturn(List.of());
+
         assertThrows(RuntimeException.class, () -> service.buscarPorTipo("premium"));
     }
 
     @Test
-    void buscarPorReserva_vacio_debeLanzarExcepcion() {
+    void buscarPorReserva_debeRetornarLista() {
+        when(repository.findByIdReserva(1L)).thenReturn(List.of(seguro(1L, "premium", 1L)));
+
+        assertEquals(1, service.buscarPorReserva(1L).size());
+    }
+
+    @Test
+    void buscarPorReserva_sinSeguroDevuelveListaVacia() {
         when(repository.findByIdReserva(1L)).thenReturn(List.of());
-        assertThrows(RuntimeException.class, () -> service.buscarPorReserva(1L));
+
+        assertTrue(service.buscarPorReserva(1L).isEmpty());
     }
 
     @Test
     void buscarPorTipoOrdenado_debeRetornarLista() {
-        Seguro seguro = new Seguro();
-        seguro.setTipo("premium");
-        seguro.setCobertura(500000.0);
-        when(repository.findByTipoOrderByCoberturaDesc("premium")).thenReturn(List.of(seguro));
+        when(repository.findByTipoOrderByCoberturaDesc("premium")).thenReturn(List.of(seguro(1L, "premium", 1L)));
+
         assertEquals(1, service.buscarPorTipoOrdenado("premium").size());
     }
 }
