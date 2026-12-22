@@ -1,74 +1,32 @@
 package com.homerentsolution.msseguros.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Getter;
+import lombok.Setter;
 
-
-// Define la documentación del DTO de respuesta en Swagger
+@Getter
+@Setter
 @Schema(
         name = "SeguroResponseDTO",
         description = "Respuesta con información del seguro"
 )
 public class SeguroResponseDTO {
 
-    @Schema(
-            description = "Identificador único del seguro",
-            example = "1"
-    )
+    @Schema(description = "Identificador único del seguro", example = "1")
     private Long idSeguro;
 
-
-    @Schema(
-            description = "Tipo de seguro contratado",
-            example = "Premium"
-    )
+    @Schema(description = "Plan contratado", example = "premium")
     private String tipo;
 
-
-    @Schema(
-            description = "Monto de cobertura del seguro",
-            example = "500000"
-    )
+    @Schema(description = "Monto máximo que cubre el seguro", example = "1500000")
     private Double cobertura;
 
+    @Schema(description = "Noches de la reserva al contratar", example = "5")
+    private Integer noches;
 
-    @Schema(
-            description = "Identificador de la reserva asociada",
-            example = "1"
-    )
+    @Schema(description = "Precio total del seguro (noches × precio por noche)", example = "35000")
+    private Double precio;
+
+    @Schema(description = "Identificador de la reserva asociada", example = "1")
     private Long idReserva;
-
-    public SeguroResponseDTO() {
-    }
-
-    public Long getIdSeguro() {
-        return idSeguro;
-    }
-
-    public void setIdSeguro(Long idSeguro) {
-        this.idSeguro = idSeguro;
-    }
-
-    public String getTipo() {
-        return tipo;
-    }
-
-    public void setTipo(String tipo) {
-        this.tipo = tipo;
-    }
-
-    public Double getCobertura() {
-        return cobertura;
-    }
-
-    public void setCobertura(Double cobertura) {
-        this.cobertura = cobertura;
-    }
-
-    public Long getIdReserva() {
-        return idReserva;
-    }
-
-    public void setIdReserva(Long idReserva) {
-        this.idReserva = idReserva;
-    }
 }

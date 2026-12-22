@@ -7,29 +7,21 @@ import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.Setter;
 
+// El cliente solo elige el plan y la reserva: la cobertura y el precio los calcula MS-Seguros
 @Getter
 @Setter
-// Define la documentación del DTO en Swagger
 @Schema(
         name = "SeguroRequestDTO",
-        description = "Datos necesarios para registrar un seguro"
+        description = "Datos necesarios para contratar un seguro"
 )
 public class SeguroRequestDTO {
 
     @Schema(
-            description = "Tipo de seguro",
+            description = "Plan de seguro: basico o premium",
             example = "premium"
     )
     @NotBlank(message = "El tipo de seguro es obligatorio")
     private String tipo;
-
-    @Schema(
-            description = "Cobertura del seguro",
-            example = "500000"
-    )
-    @NotNull(message = "La cobertura es obligatoria")
-    @Positive(message = "La cobertura debe ser positiva")
-    private Double cobertura;
 
     @Schema(
             description = "ID de la reserva asociada",
