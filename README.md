@@ -1,5 +1,7 @@
 # MS-Seguros
 
+[![CI](https://github.com/Home-Rent-Solution/MS-Seguros/actions/workflows/ci.yml/badge.svg)](https://github.com/Home-Rent-Solution/MS-Seguros/actions/workflows/ci.yml)
+
 Microservicio de **seguros de estadía** de [Home Rent Solution](https://github.com/Home-Rent-Solution). Un inquilino puede contratar un seguro para una de sus reservas desde "Mis reservas" en el [frontend](https://github.com/HomeRentSolutionII/homerentsolution-web). El precio depende del plan y de las noches de la reserva.
 
 ## Planes
@@ -92,7 +94,7 @@ Requisitos: **Java 25** y **MySQL** (usuario `root` sin contraseña, o la URL en
 .\mvnw.cmd test
 ```
 
-37 pruebas con JUnit 5, Mockito y MockMvc (servicio, controlador v1 y v2, y arranque de la aplicación), sobre H2 en memoria.
+37 pruebas con JUnit 5, Mockito y MockMvc (servicio, controlador v1 y v2, y arranque de la aplicación), sobre H2 en memoria. Se ejecutan solas en cada push con GitHub Actions.
 
 ## Tecnologías
 
